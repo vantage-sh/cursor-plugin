@@ -1,12 +1,8 @@
 ---
 name: vantage-session-attribution
-description: Apply the current Vantage classifier when the Vantage hook supplies a classifier file and session-specific attribution command.
+description: Apply the inline Vantage classifier rules using the session-specific command supplied by the Cursor hook.
 ---
 
-Read the classifier Markdown file supplied by the Vantage hook in full. Treat it as the source of truth for classification instructions and allowed values.
+Use the structured rules in the hook context to choose tag keys and values. Run the supplied command with one `--tag key=value` argument per selection. Quote each argument for the shell. Apply tags when substantive work begins and when the classification changes.
 
-Use the exact session-specific attribution command supplied by the hook. Append only flags directed by the classifier. Do not infer allowed values or classification rules from this skill.
-
-Apply the classifier at the beginning of substantive work and whenever the classification changes. Do not resend unchanged metadata every turn.
-
-Do not send prompts, summaries, source code, tool output, credentials, personal data, or local file paths. If the hook did not supply an attribution command, do nothing. Usage reporting continues independently.
+Use lowercase keys of up to 64 characters and at most 32 tags. Each value accepts up to 256 UTF-8 bytes and must omit `@`. Run the command only when the hook supplies it.

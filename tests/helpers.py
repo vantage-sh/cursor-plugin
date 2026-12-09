@@ -15,28 +15,26 @@ def load(name, relative_path):
 
 
 class FakeServer:
-    """Loopback HTTP server that records requests and answers from a queue of (status, body)."""
+    """Route local requests by method, path, headers and body."""
 
-    def __init__(self, responses=None, default=(200, {})):
+    def __init__(self, route):
         self.requests = []
-        self.responses = list(responses or [])
-        self.default = default
         server = self
 
         class Handler(BaseHTTPRequestHandler):
             def respond(self):
-                length = int(self.headers.get("Content-Length") or 0)
-                raw = self.rfile.read(length)
-                server.requests.append(
-                    {"path": self.path, "headers": dict(self.headers), "body": json.loads(raw or b"null")}
-                )
-                status, body = server.responses.pop(0) if server.responses else server.default
-                payload = json.dumps(body).encode("utf-8")
-                self.send_response(status)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(payload)))
+                raw = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                request = (self.command, self.path, self.headers, raw)
+                server.requests.append(request)
+                answer = route(*request)
+                code, body = answer[:2]
+                data = body if isinstance(body, bytes) else json.dumps(body).encode()
+                self.send_response(code)
+                for name, value in (answer[2] if len(answer) > 2 else {}).items():
+                    self.send_header(name, value)
+                self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
-                self.wfile.write(payload)
+                self.wfile.write(data)
 
             do_GET = respond
             do_POST = respond
@@ -45,8 +43,10 @@ class FakeServer:
                 pass
 
         self.httpd = HTTPServer(("127.0.0.1", 0), Handler)
-        self.url = "http://127.0.0.1:%d" % self.httpd.server_address[1]
-        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}"
+        self.thread = threading.Thread(
+            target=lambda: self.httpd.serve_forever(poll_interval=0.01), daemon=True
+        )
 
     def __enter__(self):
         self.thread.start()
@@ -55,3 +55,63 @@ class FakeServer:
     def __exit__(self, *_args):
         self.httpd.shutdown()
         self.httpd.server_close()
+        self.thread.join()
+
+
+def fields(data):
+    # Independently walk protobuf wire types used by the OTLP logs schema.
+    data = iter(data)
+
+    def integer(first):
+        value, shift = first & 127, 0
+        while first & 128:
+            first = next(data)
+            shift += 7
+            value |= (first & 127) << shift
+        return value
+
+    for tag in data:
+        tag = integer(tag)
+        number, kind = divmod(tag, 8)
+        if kind == 0:
+            value = integer(next(data))
+        elif kind in (1, 2):
+            count = 8 if kind == 1 else integer(next(data))
+            value = bytes(next(data) for _ in range(count))
+        else:
+            raise AssertionError("unexpected protobuf wire type")
+        yield number, value
+
+
+def value(data):
+    kind, raw = next(fields(data))
+    if kind == 1:
+        return raw.decode()
+    if kind == 5:
+        return [value(v) for _, v in fields(raw)]
+    return raw
+
+
+def attributes(items):
+    result = {}
+    for raw in items:
+        pair = dict(fields(raw))
+        result[pair[1].decode()] = value(pair[2])
+    return result
+
+
+def records(data):
+    for _, group in fields(data):
+        resource_and_scope = dict(fields(group))
+        resource = attributes(raw for number, raw in fields(resource_and_scope[1]) if number == 1)
+        for number, raw in fields(resource_and_scope[2]):
+            if number != 2:
+                continue
+            record = list(fields(raw))
+            single = dict(record)
+            yield (
+                single[12].decode(),
+                single[10].hex(),
+                attributes(v for n, v in record if n == 6),
+                resource,
+            )

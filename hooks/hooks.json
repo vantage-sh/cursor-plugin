@@ -12,6 +12,18 @@
         "command": "sh ./hooks/run_vantage_usage.sh \"${VANTAGE_TELEMETRY_TOKEN}\" \"${VANTAGE_CLASSIFIER_TOKEN}\"",
         "timeout": 10
       }
+    ],
+    "beforeSubmitPrompt": [
+      {
+        "command": "sh ./hooks/run_vantage_usage.sh \"${VANTAGE_TELEMETRY_TOKEN}\" \"${VANTAGE_CLASSIFIER_TOKEN}\"",
+        "timeout": 10
+      }
+    ],
+    "stop": [
+      {
+        "command": "sh ./hooks/run_vantage_usage.sh \"${VANTAGE_TELEMETRY_TOKEN}\" \"${VANTAGE_CLASSIFIER_TOKEN}\"",
+        "timeout": 10
+      }
     ]
   }
 }

@@ -21,7 +21,7 @@
       "VANTAGE_CLASSIFIER_TOKEN": {
         "type": "string",
         "title": "Vantage classifier token",
-        "description": "Optional. A read-only Vantage token that applies the account’s tagging strategy to team usage."
+        "description": "Optional legacy fallback for classifier access. The telemetry token normally fetches the account rules."
       }
     }
   }

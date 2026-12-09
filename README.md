@@ -16,19 +16,13 @@ This plugin gives your AI assistant direct access to your Vantage workspace thro
 
 ## Tokenomics
 
-The plugin can send Cursor agent usage to [Vantage Tokenomics](https://docs.vantage.sh/vantage_tokenomics), which attributes token spend to the person, the purpose, and the work that shipped. Telemetry stays off until a Vantage telemetry token is configured. A configured token sends one record per local agent reply, with the model, token counts, repository, pull request, and ticket. It does not send prompt or response text. The Vantage MCP is separate and still uses each developer's own Vantage sign-in.
+The plugin can send Cursor agent usage to [Vantage Tokenomics](https://docs.vantage.sh/vantage_tokenomics), which attributes token spend to the person, the purpose, and the work that shipped. Telemetry stays off until a Vantage telemetry token is configured. Cursor records one usage event per local agent reply with token counts. Turn boundaries, Git reflog entries, and commit observations provide attribution. Usage includes model settings, Git identity, repository, and available pull request and ticket details. Prompt and response text stay in Cursor.
 
-When setup receives a classifier, it saves the read-only credential and Markdown
-with user-only permissions. If a cached classifier is available, the hook returns
-its path immediately and refreshes it in the background. The first session
-without a cache fetches the classifier directly. The same account-level
-classifier is used by Vantage's Codex and Cursor integrations. Classifiers may
-define custom tag dimensions, which are sent under the protected
-`vantage.classification.*` namespace.
+Cursor and Codex share the personal token at `~/.vantage/credentials.json` (override with `VANTAGE_CREDENTIALS_FILE`). Cursor validates the account and token kind. A personal token takes precedence for the same ingest endpoint and account. A managed organization token takes precedence across accounts. The Vantage MCP uses its own sign-in.
 
-Cursor teams can use an optional, read-only classifier token to apply their
-Vantage account’s tagging strategy to team usage. Team usage still sends without
-custom tags when no classifier token is configured.
+At session start, Cursor fetches structured classifier rules and the account’s commit-message policy with the active ingest token. It supplies the rules inline and sends classifier tags as `vntg.tag.*`. Commit observations include the full message, ticket identifiers, or neither, according to the account policy.
+
+Each endpoint and account has a private Cursor SQLite outbox under `~/.local/state/vantage/cursor` (or `XDG_STATE_HOME` / Windows `LOCALAPPDATA`). Subsequent hooks retry pending records with their original IDs. Run the setup skill with `--status` to see delivery status and queue counts. Before uninstalling, run `--remove` to attempt a final delivery, delete Cursor state, and revoke the shared personal token. This also affects Codex sign-in. Administrators manage organization tokens separately.
 
 ## Development
 
